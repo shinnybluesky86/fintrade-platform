@@ -1,0 +1,139 @@
+# FinTrade Platform - Production Environment Variables
+# Rename this file to .env and update the placeholder values
+
+# ========== PRODUCTION SETTINGS ==========
+NODE_ENV=production
+PORT=5000
+
+# ========== DATABASE SECURITY ==========
+MONGODB_URI=mongodb+srv://fintrade_user:SecurePass123!@fintrade-cluster.mongodb.net/fintrade-prod?retryWrites=true&w=majority
+DB_ENCRYPTION_KEY=fintrade_encryption_key_2024_secure_32chars
+
+# ========== JWT SECURITY ==========
+JWT_SECRET=fintrade_jwt_secret_2024_production_secure_minimum_32_characters_long
+JWT_EXPIRES_IN=1h
+REFRESH_TOKEN_SECRET=fintrade_refresh_token_secret_2024_production_secure_32_chars
+TOKEN_VERSION=1
+
+# ========== OAUTH SECURITY ==========
+GOOGLE_CLIENT_ID=your_google_oauth_client_id_here
+GOOGLE_CLIENT_SECRET=your_google_oauth_client_secret_here
+GOOGLE_CALLBACK_URL=https://fintrade.vercel.app/auth/google/callback
+
+# ========== API KEYS (Trading Data) ==========
+TWELVE_KEY=your_twelve_data_api_key_here
+POLYGON_KEY=your_polygon_io_api_key_here
+FMP_KEY=your_financial_modeling_prep_key_here
+
+# ========== CORS SECURITY ==========
+CORS_ORIGIN=https://daimondrock-ai.com,https://www.daimondrock-ai.com,https://admin.daimondrock-ai.com,https://api.daimondrock-ai.com
+CORS_CREDENTIALS=true
+
+# ========== RATE LIMITING ==========
+RATE_LIMIT_WINDOW=60000
+RATE_LIMIT_MAX=100
+ADMIN_RATE_LIMIT_MAX=1000
+PROXY_RATE_LIMIT_MAX=100
+
+# ========== FILE UPLOAD SECURITY ==========
+MAX_FILE_SIZE=10485760
+ALLOWED_FILE_TYPES=image/jpeg,image/png,image/jpg,application/pdf
+UPLOAD_PATH=uploads
+
+# ========== SECURITY HEADERS ==========
+HELMET_CSP=true
+TRUST_PROXY=true
+SESSION_SECRET=fintrade_session_secret_2024_production_secure_32_chars
+
+# ========== MONITORING & ANALYTICS ==========
+SENTRY_DSN=https://your_sentry_dsn@sentry.io/project_id
+ANALYTICS_ID=G-XXXXXXXXXX
+
+# ========== EMAIL SECURITY ==========
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587
+SMTP_USER=fintrade.noreply@gmail.com
+SMTP_PASS=your_app_specific_password_here
+FROM_EMAIL=noreply@fintrade.com
+
+# ========== PAYMENT SECURITY ==========
+STRIPE_SECRET_KEY=sk_live_your_stripe_secret_key_here
+STRIPE_WEBHOOK_SECRET=whsec_your_stripe_webhook_secret_here
+PAYPAL_CLIENT_ID=your_paypal_client_id_here
+PAYPAL_CLIENT_SECRET=your_paypal_client_secret_here
+
+# ========== ADMIN SECURITY ==========
+ADMIN_JWT_SECRET=fintrade_admin_jwt_secret_2024_production_secure_32_chars
+ADMIN_SESSION_SECRET=fintrade_admin_session_secret_2024_production_secure_32_chars
+ADMIN_RATE_LIMIT=1000
+
+# ========== API PROXY SECURITY ==========
+PROXY_CACHE_TTL=5000
+PROXY_MAX_REQUESTS_PER_MINUTE=100
+PROXY_API_KEY_SECRET=fintrade_proxy_api_key_secret_2024_production_secure_32_chars
+
+# ========== BACKUP & RECOVERY ==========
+BACKUP_SCHEDULE=0 2 * * *
+BACKUP_RETENTION_DAYS=30
+BACKUP_ENCRYPTION_KEY=fintrade_backup_encryption_key_2024_secure_32chars
+
+# ========== LOGGING ==========
+LOG_LEVEL=info
+LOG_FORMAT=combined
+LOG_FILE=logs/app.log
+
+# ========== CACHE SECURITY ==========
+REDIS_URL=redis://fintrade_user:SecurePass123!@redis-cluster:6379
+CACHE_TTL=3600
+CACHE_MAX_SIZE=1000
+
+# ========== CDN & STATIC FILES ==========
+CDN_URL=https://cdn.fintrade.com
+STATIC_FILES_PATH=public
+ASSETS_VERSION=1.0.0
+
+# ========== DEPLOYMENT URLs ==========
+FRONTEND_URL=https://fintrade.vercel.app
+BACKEND_URL=https://fintrade-backend.railway.app
+ADMIN_URL=https://fintrade-admin.railway.app
+PROXY_URL=https://fintrade-proxy.railway.app
+
+# ========== CUSTOM DOMAINS ==========
+FRONTEND_DOMAIN=fintrade.com
+BACKEND_DOMAIN=api.fintrade.com
+ADMIN_DOMAIN=admin.fintrade.com
+PROXY_DOMAIN=proxy.fintrade.com
+
+# ========== SECURITY FEATURES ==========
+ENABLE_2FA=true
+ENABLE_RATE_LIMITING=true
+ENABLE_CORS=true
+ENABLE_HELMET=true
+ENABLE_COMPRESSION=true
+ENABLE_CACHING=true
+
+# ========== TRADING FEATURES ==========
+ENABLE_REAL_TIME_DATA=true
+ENABLE_CHART_UPDATES=true
+ENABLE_PRICE_ALERTS=true
+ENABLE_TRADING_SIGNALS=true
+ENABLE_PORTFOLIO_TRACKING=true
+
+# ========== KYC FEATURES ==========
+ENABLE_KYC_VERIFICATION=true
+KYC_AUTO_APPROVAL=false
+KYC_MANUAL_REVIEW=true
+KYC_DOCUMENT_EXPIRY_DAYS=365
+
+# ========== NOTIFICATION SETTINGS ==========
+ENABLE_EMAIL_NOTIFICATIONS=true
+ENABLE_PUSH_NOTIFICATIONS=true
+ENABLE_SMS_NOTIFICATIONS=false
+NOTIFICATION_RETRY_ATTEMPTS=3
+
+# ========== DEVELOPMENT OVERRIDES ==========
+# Uncomment for development
+# NODE_ENV=development
+# LOG_LEVEL=debug
+# CORS_ORIGIN=http://localhost:3000,http://localhost:5173
+# MONGODB_URI=mongodb://localhost:27017/fintrade-dev

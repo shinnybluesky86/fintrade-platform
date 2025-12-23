@@ -1,0 +1,626 @@
+import { ColorType } from "lightweight-charts";
+import { ColorType } from "lightweight-charts";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import {
+  createChart,
+  type IChartApi,
+  type ISeriesApi,
+  CrosshairMode,
+  type UTCTimestamp,
+  type BusinessDay,
+} from "lightweight-charts";
+import {
+  fetchMarketData,
+  type IntervalKey,
+  type Candle,
+} from "../../services/api";
+import { marketConnector } from "../../services/marketConnector";
+
+type Props = {
+  symbol?: string;
+  interval?: IntervalKey;
+  autosize?: boolean;
+};
+
+enum Tool {
+  None = "None",
+  Trendline = "Trendline",
+  Horizontal = "Horizontal",
+}
+
+function ema(values: number[], period: number) {
+  if (!values.length) return [];
+  const k = 2 / (period + 1);
+  const out: number[] = [];
+  let prev = values[0];
+  out.push(prev);
+  for (let i = 1; i < values.length; i++) {
+    const cur = values[i] * k + prev * (1 - k);
+    out.push(cur);
+    prev = cur;
+  }
+  return out;
+}
+
+function secsPerBucket(interval: IntervalKey): number {
+  switch (interval) {
+    case "1":
+      return 60;
+    case "5":
+      return 5 * 60;
+    case "15":
+      return 15 * 60;
+    case "30":
+      return 30 * 60;
+    case "60":
+      return 60 * 60;
+    case "120":
+      return 2 * 60 * 60;
+    case "240":
+      return 4 * 60 * 60;
+    case "D":
+      return 24 * 60 * 60;
+    case "W":
+      return 7 * 24 * 60 * 60;
+    case "M":
+      return 30 * 24 * 60 * 60;
+    default:
+      return 5 * 60;
+  }
+}
+
+const TradingViewWidget: React.FC<Props> = ({
+  symbol = "EUR/USD",
+  interval = "5",
+  autosize = true,
+}) => {
+  const mappedSymbol = useMemo(() => symbol, [symbol]);
+  const theme = document.documentElement.classList.contains("dark")
+    ? "dark"
+    : "light";
+
+  const wrapRef = useRef<HTMLDivElement | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  const chartRef = useRef<IChartApi | null>(null);
+  const candleRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
+  const emaRef = useRef<ISeriesApi<"Line"> | null>(null);
+  const resizeObsRef = useRef<ResizeObserver | null>(null);
+
+  const lastFetchedCandlesRef = useRef<Candle[] | null>(null);
+  const currentLimitRef = useRef<number>(600);
+  const loadingMoreRef = useRef<boolean>(false);
+
+  const [tool, setTool] = useState<Tool>(Tool.None);
+  const [emaOn, setEmaOn] = useState(false);
+  const [chartReady, setChartReady] = useState(false);
+
+  // Drawing state
+  const [drawings, setDrawings] = useState<any[]>([]);
+  const [isDrawing, setIsDrawing] = useState(false);
+  const [currentDrawing, setCurrentDrawing] = useState<any>(null);
+
+  /* ---------- init chart ---------- */
+  useEffect(() => {
+    const wrap = wrapRef.current;
+    if (!wrap) return;
+
+    if (chartRef.current) {
+      chartRef.current.remove();
+      chartRef.current = null;
+    }
+
+    setChartReady(false);
+
+    const rect = wrap.getBoundingClientRect();
+    const chart = createChart(wrap, {
+      layout: {
+        background: { type: ColorType.Solid, color: "rgba(0,0,0,0)" },
+        textColor: theme === "dark" ? "#E5E7EB" : "#111827",
+      },
+      grid: {
+        vertLines: {
+          color:
+            theme === "dark" ? "rgba(242,242,242,0.06)" : "rgba(0,0,0,0.06)",
+        },
+        horzLines: {
+          color:
+            theme === "dark" ? "rgba(242,242,242,0.06)" : "rgba(0,0,0,0.06)",
+        },
+      },
+      rightPriceScale: { borderVisible: false },
+      timeScale: {
+        borderVisible: false,
+        secondsVisible: false,
+        rightOffset: 0,
+        rightBarStaysOnScroll: true,
+      },
+      crosshair: { mode: CrosshairMode.Normal },
+      width: Math.max(320, Math.floor(rect.width || wrap.clientWidth || 800)),
+      height: Math.max(
+        240,
+        Math.floor(rect.height || wrap.clientHeight || 480)
+      ),
+    });
+    chartRef.current = chart;
+
+    const candle = chart.addSeries("Candlestick", {
+      upColor: "#26a69a",
+      downColor: "#ef5350",
+      borderVisible: false,
+      wickUpColor: "#26a69a",
+      wickDownColor: "#ef5350",
+      priceFormat: {
+        type: "price",
+        precision: 6,
+        minMove: 0.000001,
+      },
+    });
+    candleRef.current = candle;
+
+    setChartReady(true);
+
+    // Load more data when scrolling to beginning
+    chart.timeScale().subscribeVisibleLogicalRangeChange(async (range: any) => {
+      const cs = lastFetchedCandlesRef.current;
+      if (!cs || cs.length === 0 || !range) return;
+
+      const from = Math.floor(range.from ?? 0);
+      if (from < 20 && !loadingMoreRef.current) {
+        loadingMoreRef.current = true;
+        try {
+          const step = 600;
+          const maxLimit = 5000;
+          const newLimit = Math.min(currentLimitRef.current + step, maxLimit);
+          if (newLimit !== currentLimitRef.current) {
+            currentLimitRef.current = newLimit;
+            const chart = chartRef.current;
+            const series = candleRef.current;
+            if (!chart || !series) return;
+
+            const visibleTime = chart.timeScale().getVisibleRange();
+
+            const marketData = await fetchMarketData(
+              mappedSymbol,
+              [mappedSymbol],
+              interval,
+              currentLimitRef.current
+            );
+
+            series.setData(
+              marketData.candles.map((c) => ({
+                time: c.time as UTCTimestamp,
+                open: c.open,
+                high: c.high,
+                low: c.low,
+                close: c.close,
+              }))
+            );
+
+            if (visibleTime) chart.timeScale().setVisibleRange(visibleTime);
+          }
+        } catch (e) {
+          console.error("load more history error:", e);
+        } finally {
+          loadingMoreRef.current = false;
+        }
+      }
+    });
+
+    // Auto-resize
+    if (autosize && "ResizeObserver" in window) {
+      const ro = new ResizeObserver(() => {
+        const r = wrap.getBoundingClientRect();
+        const w = Math.max(320, Math.floor(r.width || wrap.clientWidth || 800));
+        const h = Math.max(
+          240,
+          Math.floor(r.height || wrap.clientHeight || 480)
+        );
+        chart.applyOptions({ width: w, height: h });
+        resizeOverlay();
+        drawOverlay();
+      });
+      ro.observe(wrap);
+      resizeObsRef.current = ro;
+    }
+
+    return () => {
+      resizeObsRef.current?.disconnect();
+      resizeObsRef.current = null;
+      chart.remove();
+      chartRef.current = null;
+      candleRef.current = null;
+      emaRef.current = null;
+      setChartReady(false);
+    };
+  }, [autosize, mappedSymbol, interval]);
+  useEffect(() => {
+    const chart = chartRef.current;
+    if (!chart) return;
+
+    const isDark = document.documentElement.classList.contains("dark");
+
+    chart.applyOptions({
+      layout: {
+        background: { type: ColorType.Solid, color: "rgba(0,0,0,0)" },
+        textColor: isDark ? "#E5E7EB" : "#111827",
+      },
+      grid: {
+        vertLines: {
+          color: isDark ? "rgba(242,242,242,0.06)" : "rgba(0,0,0,0.06)",
+        },
+        horzLines: {
+          color: isDark ? "rgba(242,242,242,0.06)" : "rgba(0,0,0,0.06)",
+        },
+      },
+    });
+  }, [theme]);
+
+  /* ---------- Fetch & set candles (new consistent API) ---------- */
+  useEffect(() => {
+    if (!chartReady) return;
+
+    let cancelled = false;
+
+    (async () => {
+      const series = candleRef.current;
+      const chart = chartRef.current;
+      if (!series || !chart) return;
+
+      try {
+        currentLimitRef.current = 100;
+
+        const marketData = await fetchMarketData(
+          mappedSymbol,
+          [mappedSymbol],
+          interval,
+          currentLimitRef.current
+        );
+        if (cancelled) return;
+
+
+        series.setData(
+          marketData.candles.map((c) => ({
+            time: c.time as UTCTimestamp,
+            open: c.open,
+            high: c.high,
+            low: c.low,
+            close: c.close,
+          }))
+        );
+
+        chart.timeScale().fitContent();
+
+        if (emaOn) {
+          applyEMA(true);
+        }
+      } catch (e) {
+        console.error("fetchMarketData error:", e);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [mappedSymbol, interval, chartReady, emaOn]);
+
+  /* ---------- real-time ticks (via connector) ---------- */
+  useEffect(() => {
+    if (!chartReady) return;
+    const series = candleRef.current;
+    if (!series) return;
+
+    // Subscribe to the SAME price updates as the list
+    const unsubscribe = marketConnector.subscribeToPrices((priceMap) => {
+      const currentPrice = priceMap[mappedSymbol];
+
+      if (currentPrice !== undefined) {
+        // Get all current candles
+        const currentData = series.data();
+        if (currentData && currentData.length > 0) {
+          // Always update the LAST candle with the new price
+          const lastCandle = currentData[currentData.length - 1];
+          const updatedCandle = {
+            ...lastCandle,
+            close: currentPrice,
+            high: Math.max((lastCandle as any).high, currentPrice),
+            low: Math.min((lastCandle as any).low, currentPrice),
+          };
+
+          try {
+            series.update(updatedCandle);
+            console.log("✅ TRADINGVIEW - Successfully updated last candle");
+          } catch (error) {
+            console.warn(
+              "⚠️ TRADINGVIEW - Update failed, creating new candle:",
+              error
+            );
+            // If update fails, create a new candle with current time
+            const newTime = Math.floor(Date.now() / 1000) as UTCTimestamp;
+            const newCandle = {
+              time: newTime,
+              open: currentPrice,
+              high: currentPrice,
+              low: currentPrice,
+              close: currentPrice,
+            };
+            series.update(newCandle);
+          }
+        } else {
+          console.log("❌ TRADINGVIEW - No candle data available");
+        }
+      }
+    });
+
+    return () => {
+      unsubscribe();
+    };
+  }, [mappedSymbol, interval, chartReady]);
+
+  /* ---------- EMA toggle ---------- */
+  function applyEMA(forceOn?: boolean) {
+    const chart = chartRef.current;
+    const candle = candleRef.current;
+    if (!chart || !candle) return;
+
+    const turningOn = forceOn ?? !emaOn;
+
+    if (turningOn) {
+      const cs = lastFetchedCandlesRef.current || [];
+      if (!cs.length) {
+        setEmaOn(true);
+        return;
+      }
+
+      const closes = cs.map((c) => c.close);
+      const values = ema(closes, 5);
+      const line = chart.addSeries("Line", {
+        color: "#2962FF",
+        lineWidth: 2,
+      });
+      const lineData = cs.map((c, i) => ({
+        time: c.time as UTCTimestamp,
+        value: values[i],
+      }));
+      line.setData(lineData);
+      emaRef.current = line;
+      setEmaOn(true);
+    } else {
+      if (emaRef.current) {
+        chart.removeSeries(emaRef.current);
+        emaRef.current = null;
+      }
+      setEmaOn(false);
+    }
+  }
+
+  /* ---------- Drawing Tools ---------- */
+  function pxToTime(x: number): number | null {
+    const chart = chartRef.current;
+    if (!chart) return null;
+    const t = chart.timeScale().coordinateToTime(x);
+    if (typeof t === "number") return t;
+    if (t && typeof t === "object" && "year" in t) {
+      const bd = t as BusinessDay;
+      return Math.floor(Date.UTC(bd.year, bd.month - 1, bd.day) / 1000);
+    }
+    return null;
+  }
+
+  function pxToPrice(y: number) {
+    const series = candleRef.current;
+    if (!series) return null;
+    return series.coordinateToPrice?.(y) ?? null;
+  }
+
+  function timeToX(ts: number) {
+    const chart = chartRef.current;
+    if (!chart) return null;
+    const coord = chart.timeScale().timeToCoordinate(ts as UTCTimestamp);
+    return coord == null ? null : coord;
+  }
+
+  function priceToY(price: number) {
+    const series = candleRef.current;
+    if (!series) return null;
+    const coord = series.priceToCoordinate?.(price);
+    return coord == null ? null : coord;
+  }
+
+  function resizeOverlay() {
+    const wrap = wrapRef.current;
+    const canvas = canvasRef.current;
+    if (!wrap || !canvas) return;
+    const rect = wrap.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    canvas.style.width = rect.width + "px";
+    canvas.style.height = rect.height + "px";
+    canvas.width = Math.round(rect.width * dpr);
+    canvas.height = Math.round(rect.height * dpr);
+  }
+
+  function drawOverlay() {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    const dpr = window.devicePixelRatio || 1;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.save();
+    ctx.scale(dpr, dpr);
+
+    // Draw existing drawings
+    drawings.forEach((drawing) => {
+      if (drawing.type === "trendline" && drawing.points.length === 2) {
+        const [start, end] = drawing.points;
+        const x1 = timeToX(start.time);
+        const y1 = priceToY(start.price);
+        const x2 = timeToX(end.time);
+        const y2 = priceToY(end.price);
+
+        if (x1 !== null && y1 !== null && x2 !== null && y2 !== null) {
+          ctx.strokeStyle = drawing.color || "#FF6B6B";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(x1, y1);
+          ctx.lineTo(x2, y2);
+          ctx.stroke();
+        }
+      } else if (drawing.type === "horizontal" && drawing.points.length === 1) {
+        const point = drawing.points[0];
+        const y = priceToY(point.price);
+        if (y !== null) {
+          ctx.strokeStyle = drawing.color || "#4ECDC4";
+          ctx.lineWidth = 1;
+          ctx.setLineDash([5, 5]);
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.lineTo(canvas.width / dpr, y);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+      }
+    });
+
+    // Draw current drawing in progress
+    if (isDrawing && currentDrawing) {
+      if (
+        currentDrawing.type === "trendline" &&
+        currentDrawing.points.length === 1
+      ) {
+        const startPoint = currentDrawing.points[0];
+        const x1 = timeToX(startPoint.time);
+        const y1 = priceToY(startPoint.price);
+
+        if (x1 !== null && y1 !== null) {
+          ctx.strokeStyle = currentDrawing.color || "#FF6B6B";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(x1, y1);
+          ctx.lineTo(currentDrawing.currentX, currentDrawing.currentY);
+          ctx.stroke();
+        }
+      }
+    }
+
+    ctx.restore();
+  }
+
+  function handleCanvasClick(e: React.MouseEvent) {
+    if (tool === Tool.None) return;
+
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+
+    const rect = canvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+
+    const time = pxToTime(x);
+    const price = pxToPrice(y);
+
+    if (time === null || price === null) return;
+
+    if (tool === Tool.Trendline) {
+      if (!isDrawing) {
+        setIsDrawing(true);
+        setCurrentDrawing({
+          type: "trendline",
+          points: [{ time, price }],
+          color: "#FF6B6B",
+          currentX: x,
+          currentY: y,
+        });
+      } else {
+        setIsDrawing(false);
+        setDrawings((prev) => [
+          ...prev,
+          {
+            type: "trendline",
+            points: [...currentDrawing.points, { time, price }],
+            color: currentDrawing.color,
+          },
+        ]);
+        setCurrentDrawing(null);
+      }
+    } else if (tool === Tool.Horizontal) {
+      setDrawings((prev) => [
+        ...prev,
+        {
+          type: "horizontal",
+          points: [{ time, price }],
+          color: "#4ECDC4",
+        },
+      ]);
+    }
+
+    drawOverlay();
+  }
+
+  function handleCanvasMouseMove(e: React.MouseEvent) {
+    if (!isDrawing || !currentDrawing) return;
+
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+
+    const rect = canvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+
+    setCurrentDrawing((prev) =>
+      prev ? { ...prev, currentX: x, currentY: y } : null
+    );
+    drawOverlay();
+  }
+
+  function clearDrawings() {
+    setDrawings([]);
+    setCurrentDrawing(null);
+    setIsDrawing(false);
+    drawOverlay();
+  }
+
+  // Redraw overlay when drawings change or chart resizes
+  useEffect(() => {
+    drawOverlay();
+  }, [drawings, isDrawing, currentDrawing]);
+
+  // Initial overlay setup
+  useEffect(() => {
+    resizeOverlay();
+    drawOverlay();
+  }, []);
+
+  return (
+    <div style={{ padding: 12 }}>
+      <div style={{ margin: "0 0 8px 0", fontWeight: 600, fontSize: 16 }}>
+        {mappedSymbol}
+      </div>
+
+      <div
+        style={{
+          position: "relative",
+          width: "100%",
+          height: 520,
+          border: "",
+          borderRadius: 8,
+          overflow: "hidden",
+        }}
+      >
+        <div ref={wrapRef} style={{ position: "absolute", inset: 0 }} />
+        <canvas
+          ref={canvasRef}
+          onClick={handleCanvasClick}
+          onMouseMove={handleCanvasMouseMove}
+          style={{
+            position: "absolute",
+            inset: 0,
+            cursor: tool === Tool.None ? "default" : "crosshair",
+          }}
+        />
+      </div>
+    </div>
+  );
+};
+
+export default TradingViewWidget;

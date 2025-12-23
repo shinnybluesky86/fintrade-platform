@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Data Proxy Service - Example Usage</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        h1, h2 {
+            color: #333;
+        }
+        button {
+            background: #007bff;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 4px;
+            cursor: pointer;
+            margin: 5px;
+        }
+        button:hover {
+            background: #0056b3;
+        }
+        button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+        input, select {
+            padding: 8px;
+            margin: 5px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+        }
+        .result {
+            background: #f8f9fa;
+            padding: 15px;
+            border-radius: 4px;
+            margin-top: 10px;
+            max-height: 400px;
+            overflow-y: auto;
+        }
+        .price-display {
+            display: inline-block;
+            padding: 10px 15px;
+            margin: 5px;
+            background: #e7f3ff;
+            border-radius: 4px;
+            border-left: 4px solid #007bff;
+        }
+        .status {
+            display: inline-block;
+            padding: 5px 10px;
+            border-radius: 4px;
+            font-size: 12px;
+            margin-left: 10px;
+        }
+        .status.connected {
+            background: #d4edda;
+            color: #155724;
+        }
+        .status.disconnected {
+            background: #f8d7da;
+            color: #721c24;
+        }
+        pre {
+            background: #f8f9fa;
+            padding: 10px;
+            border-radius: 4px;
+            overflow-x: auto;
+        }
+        .error {
+            color: #dc3545;
+            background: #f8d7da;
+            padding: 10px;
+            border-radius: 4px;
+            margin-top: 10px;
+        }
+    </style>
+</head>
+<body>
+    <h1>📊 Data Proxy Service - Example Usage</h1>
+    <p>This page demonstrates how to use the Data Proxy Service from an external project.</p>
+
+    <!-- Configuration -->
+    <div class="container">
+        <h2>Configuration</h2>
+        <label>Base URL:</label>
+        <input type="text" id="baseUrl" value="https://daimondrock-ai.com/api/data-proxy" style="width: 400px;">
+        <p style="font-size: 12px; color: #666; margin-top: 5px;">
+            Note: This page is accessible at <a href="/api/example-external-usage.html" target="_blank">/api/example-external-usage.html</a>
+        </p>
+    </div>
+
+    <!-- Get Candles -->
+    <div class="container">
+        <h2>1. Get Historical Candles</h2>
+        <label>Symbol:</label>
+        <input type="text" id="candleSymbol" value="EUR/USD" placeholder="EUR/USD">
+        <label>Interval:</label>
+        <select id="candleInterval">
+            <option value="1">1 minute</option>
+            <option value="5" selected>5 minutes</option>
+            <option value="15">15 minutes</option>
+            <option value="30">30 minutes</option>
+            <option value="60">1 hour</option>
+            <option value="D">1 day</option>
+        </select>
+        <label>Limit:</label>
+        <input type="number" id="candleLimit" value="100" min="1" max="5000">
+        <button onclick="fetchCandles()">Get Candles</button>
+        <div id="candlesResult" class="result" style="display: none;"></div>
+    </div>
+
+    <!-- Get Price -->
+    <div class="container">
+        <h2>2. Get Latest Price</h2>
+        <label>Symbol:</label>
+        <input type="text" id="priceSymbol" value="EUR/USD" placeholder="EUR/USD">
+        <button onclick="fetchPrice()">Get Price</button>
+        <div id="priceResult" class="result" style="display: none;"></div>
+    </div>
+
+    <!-- Get Multiple Prices -->
+    <div class="container">
+        <h2>3. Get Multiple Prices</h2>
+        <label>Symbols (comma-separated):</label>
+        <input type="text" id="multiSymbols" value="EUR/USD,GBP/USD,BTC/USD" style="width: 300px;">
+        <button onclick="fetchMultiplePrices()">Get Prices</button>
+        <div id="multiPricesResult" class="result" style="display: none;"></div>
+    </div>
+
+    <!-- Real-Time Stream -->
+    <div class="container">
+        <h2>4. Real-Time Price Stream (SSE)</h2>
+        <label>Symbols (comma-separated):</label>
+        <input type="text" id="streamSymbols" value="EUR/USD,GBP/USD,BTC/USD" style="width: 300px;">
+        <button id="streamBtn" onclick="toggleStream()">Start Stream</button>
+        <span id="streamStatus" class="status disconnected">Disconnected</span>
+        <div id="streamResult" class="result" style="display: none;"></div>
+    </div>
+
+    <!-- Status -->
+    <div class="container">
+        <h2>5. Rate Limit Status</h2>
+        <button onclick="fetchStatus()">Get Status</button>
+        <div id="statusResult" class="result" style="display: none;"></div>
+    </div>
+
+    <script>
+        const BASE_URL = document.getElementById('baseUrl').value;
+        let eventSource = null;
+
+        // Update base URL when changed
+        document.getElementById('baseUrl').addEventListener('change', (e) => {
+            window.BASE_URL = e.target.value;
+        });
+
+        // Get Candles
+        async function fetchCandles() {
+            const baseUrl = document.getElementById('baseUrl').value;
+            const symbol = document.getElementById('candleSymbol').value;
+            const interval = document.getElementById('candleInterval').value;
+            const limit = document.getElementById('candleLimit').value;
+            const resultDiv = document.getElementById('candlesResult');
+            
+            resultDiv.style.display = 'block';
+            resultDiv.innerHTML = '<p>Loading...</p>';
+
+            try {
+                const url = `${baseUrl}/candles/${encodeURIComponent(symbol)}?interval=${interval}&limit=${limit}`;
+                const response = await fetch(url);
+                const data = await response.json();
+
+                if (response.ok) {
+                    resultDiv.innerHTML = `
+                        <h3>Result:</h3>
+                        <p><strong>Symbol:</strong> ${data.symbol}</p>
+                        <p><strong>Interval:</strong> ${data.interval}</p>
+                        <p><strong>Count:</strong> ${data.count}</p>
+                        <p><strong>Cached:</strong> ${data.cached ? 'Yes' : 'No'}</p>
+                        <h4>First 5 Candles:</h4>
+                        <pre>${JSON.stringify(data.candles.slice(0, 5), null, 2)}</pre>
+                    `;
+                } else {
+                    resultDiv.innerHTML = `<div class="error">Error: ${data.error || 'Unknown error'}</div>`;
+                }
+            } catch (error) {
+                resultDiv.innerHTML = `<div class="error">Error: ${error.message}</div>`;
+            }
+        }
+
+        // Get Price
+        async function fetchPrice() {
+            const baseUrl = document.getElementById('baseUrl').value;
+            const symbol = document.getElementById('priceSymbol').value;
+            const resultDiv = document.getElementById('priceResult');
+            
+            resultDiv.style.display = 'block';
+            resultDiv.innerHTML = '<p>Loading...</p>';
+
+            try {
+                const url = `${baseUrl}/price/${encodeURIComponent(symbol)}`;
+                const response = await fetch(url);
+                const data = await response.json();
+
+                if (response.ok) {
+                    resultDiv.innerHTML = `
+                        <h3>Result:</h3>
+                        <div class="price-display">
+                            <strong>${data.symbol}</strong>: ${data.price}
+                        </div>
+                        <p><strong>Timestamp:</strong> ${new Date(data.timestamp).toLocaleString()}</p>
+                        <p><strong>Source:</strong> ${data.source}</p>
+                    `;
+                } else {
+                    resultDiv.innerHTML = `<div class="error">Error: ${data.error || 'Unknown error'}</div>`;
+                }
+            } catch (error) {
+                resultDiv.innerHTML = `<div class="error">Error: ${error.message}</div>`;
+            }
+        }
+
+        // Get Multiple Prices
+        async function fetchMultiplePrices() {
+            const baseUrl = document.getElementById('baseUrl').value;
+            const symbols = document.getElementById('multiSymbols').value;
+            const resultDiv = document.getElementById('multiPricesResult');
+            
+            resultDiv.style.display = 'block';
+            resultDiv.innerHTML = '<p>Loading...</p>';
+
+            try {
+                const url = `${baseUrl}/prices?symbols=${encodeURIComponent(symbols)}`;
+                const response = await fetch(url);
+                const data = await response.json();
+
+                if (response.ok) {
+                    let pricesHtml = '<h3>Prices:</h3>';
+                    for (const [symbol, price] of Object.entries(data.prices)) {
+                        pricesHtml += `<div class="price-display"><strong>${symbol}</strong>: ${price}</div>`;
+                    }
+                    pricesHtml += `<p><strong>Successful:</strong> ${data.successful}</p>`;
+                    pricesHtml += `<p><strong>Failed:</strong> ${data.failed}</p>`;
+                    resultDiv.innerHTML = pricesHtml;
+                } else {
+                    resultDiv.innerHTML = `<div class="error">Error: ${data.error || 'Unknown error'}</div>`;
+                }
+            } catch (error) {
+                resultDiv.innerHTML = `<div class="error">Error: ${error.message}</div>`;
+            }
+        }
+
+        // Toggle Stream
+        function toggleStream() {
+            const baseUrl = document.getElementById('baseUrl').value;
+            const symbols = document.getElementById('streamSymbols').value;
+            const resultDiv = document.getElementById('streamResult');
+            const statusSpan = document.getElementById('streamStatus');
+            const streamBtn = document.getElementById('streamBtn');
+
+            if (eventSource) {
+                // Stop stream
+                eventSource.close();
+                eventSource = null;
+                statusSpan.textContent = 'Disconnected';
+                statusSpan.className = 'status disconnected';
+                streamBtn.textContent = 'Start Stream';
+                resultDiv.innerHTML += '<p><em>Stream stopped.</em></p>';
+            } else {
+                // Start stream
+                resultDiv.style.display = 'block';
+                resultDiv.innerHTML = '<p>Connecting...</p>';
+                statusSpan.textContent = 'Connecting...';
+                statusSpan.className = 'status disconnected';
+
+                const url = `${baseUrl}/stream?symbols=${encodeURIComponent(symbols)}`;
+                eventSource = new EventSource(url);
+
+                eventSource.onopen = () => {
+                    statusSpan.textContent = 'Connected';
+                    statusSpan.className = 'status connected';
+                    streamBtn.textContent = 'Stop Stream';
+                    resultDiv.innerHTML = '<h3>Real-Time Price Updates:</h3>';
+                };
+
+                eventSource.onmessage = (event) => {
+                    try {
+                        const data = JSON.parse(event.data);
+                        
+                        if (data.type === 'initial') {
+                            resultDiv.innerHTML = '<h3>Real-Time Price Updates:</h3>';
+                            for (const [symbol, price] of Object.entries(data.data.prices)) {
+                                resultDiv.innerHTML += `<div class="price-display"><strong>${symbol}</strong>: ${price}</div>`;
+                            }
+                        } else if (data.type === 'price_update') {
+                            // Update or add price
+                            const existing = resultDiv.querySelector(`[data-symbol="${data.symbol}"]`);
+                            if (existing) {
+                                existing.innerHTML = `<strong>${data.symbol}</strong>: ${data.price}`;
+                            } else {
+                                const priceDiv = document.createElement('div');
+                                priceDiv.className = 'price-display';
+                                priceDiv.setAttribute('data-symbol', data.symbol);
+                                priceDiv.innerHTML = `<strong>${data.symbol}</strong>: ${data.price}`;
+                                resultDiv.appendChild(priceDiv);
+                            }
+                        } else if (data.type === 'heartbeat') {
+                            // Keep connection alive
+                        }
+                    } catch (error) {
+                        console.error('Error parsing SSE message:', error);
+                    }
+                };
+
+                eventSource.onerror = (error) => {
+                    console.error('SSE error:', error);
+                    statusSpan.textContent = 'Error';
+                    statusSpan.className = 'status disconnected';
+                };
+            }
+        }
+
+        // Get Status
+        async function fetchStatus() {
+            const baseUrl = document.getElementById('baseUrl').value;
+            const resultDiv = document.getElementById('statusResult');
+            
+            resultDiv.style.display = 'block';
+            resultDiv.innerHTML = '<p>Loading...</p>';
+
+            try {
+                const url = `${baseUrl}/status`;
+                const response = await fetch(url);
+                const data = await response.json();
+
+                if (response.ok) {
+                    resultDiv.innerHTML = `
+                        <h3>Status:</h3>
+                        <h4>Rate Limits:</h4>
+                        <p><strong>Requests This Minute:</strong> ${data.rateLimits.requestsThisMinute} / ${data.rateLimits.requestsPerMinute}</p>
+                        <p><strong>Requests Today:</strong> ${data.rateLimits.requestsToday} / ${data.rateLimits.requestsPerDay}</p>
+                        <p><strong>Queue Length:</strong> ${data.rateLimits.queueLength}</p>
+                        <p><strong>Processing:</strong> ${data.rateLimits.isProcessing ? 'Yes' : 'No'}</p>
+                        <h4>WebSocket:</h4>
+                        <p><strong>Connected:</strong> ${data.websocket.connected ? 'Yes ✅' : 'No ❌'}</p>
+                    `;
+                } else {
+                    resultDiv.innerHTML = `<div class="error">Error: ${data.error || 'Unknown error'}</div>`;
+                }
+            } catch (error) {
+                resultDiv.innerHTML = `<div class="error">Error: ${error.message}</div>`;
+            }
+        }
+    </script>
+</body>
+</html>
+

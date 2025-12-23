@@ -1,0 +1,4 @@
+MONGODB_URI=mongodb+srv://lightdev05:k9EKZWhFoEsQCaqM@cluster0.h07l8il.mongodb.net/?appName=Cluster0
+TWELVE_KEY=859db1e6449e44bf9350cbec6c05e108
+ALLTICK_KEY=26d87aee845e06d49a1ffe8a3f8f3e53-c-app
+ALLOW_NO_DB=true

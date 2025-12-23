@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FinTrade API Proxy - Example Client</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+            background: #1a1a1a;
+            color: #ffffff;
+        }
+        .container {
+            background: #2a2a2a;
+            padding: 30px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+        }
+        .header {
+            text-align: center;
+            margin-bottom: 30px;
+        }
+        .header h1 {
+            color: #00d4ff;
+            margin-bottom: 10px;
+        }
+        .header p {
+            color: #888;
+            font-size: 16px;
+        }
+        .section {
+            margin-bottom: 30px;
+            padding: 20px;
+            background: #333;
+            border-radius: 8px;
+            border-left: 4px solid #00d4ff;
+        }
+        .section h3 {
+            color: #00d4ff;
+            margin-top: 0;
+        }
+        .form-group {
+            margin-bottom: 15px;
+        }
+        .form-group label {
+            display: block;
+            margin-bottom: 5px;
+            color: #ccc;
+            font-weight: bold;
+        }
+        .form-group input, .form-group select {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #555;
+            border-radius: 5px;
+            background: #444;
+            color: #fff;
+            font-size: 14px;
+        }
+        .form-group input:focus, .form-group select:focus {
+            outline: none;
+            border-color: #00d4ff;
+        }
+        button {
+            background: #00d4ff;
+            color: #000;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 16px;
+            font-weight: bold;
+            transition: background 0.3s;
+        }
+        button:hover {
+            background: #00b8e6;
+        }
+        button:disabled {
+            background: #666;
+            cursor: not-allowed;
+        }
+        .result {
+            background: #1a1a1a;
+            padding: 15px;
+            border-radius: 5px;
+            margin-top: 15px;
+            border: 1px solid #555;
+            max-height: 400px;
+            overflow-y: auto;
+        }
+        .result pre {
+            margin: 0;
+            white-space: pre-wrap;
+            font-family: 'Courier New', monospace;
+            font-size: 12px;
+        }
+        .loading {
+            color: #00d4ff;
+            font-style: italic;
+        }
+        .error {
+            color: #ff4444;
+            background: #2a1111;
+            padding: 10px;
+            border-radius: 5px;
+            margin-top: 10px;
+        }
+        .success {
+            color: #44ff44;
+            background: #112a11;
+            padding: 10px;
+            border-radius: 5px;
+            margin-top: 10px;
+        }
+        .api-key-section {
+            background: #2a2a11;
+            border-left-color: #ffaa00;
+        }
+        .api-key-section h3 {
+            color: #ffaa00;
+        }
+        .code-example {
+            background: #1a1a1a;
+            padding: 15px;
+            border-radius: 5px;
+            margin-top: 10px;
+            border: 1px solid #555;
+        }
+        .code-example code {
+            color: #00ff88;
+            font-family: 'Courier New', monospace;
+            font-size: 12px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>📊 FinTrade Trading Data Proxy</h1>
+            <p>Centralized trading data service for multiple projects</p>
+        </div>
+
+        <!-- API Key Management -->
+        <div class="section api-key-section">
+            <h3>🔑 API Key Management</h3>
+            <div class="form-group">
+                <label for="projectName">Project Name:</label>
+                <input type="text" id="projectName" placeholder="My Trading App" value="Demo Project">
+            </div>
+            <div class="form-group">
+                <label for="rateLimit">Rate Limit (requests/minute):</label>
+                <input type="number" id="rateLimit" value="100" min="10" max="1000">
+            </div>
+            <button onclick="generateApiKey()">Generate API Key</button>
+            <div id="apiKeyResult" class="result" style="display: none;"></div>
+        </div>
+
+        <!-- Price Data -->
+        <div class="section">
+            <h3>💰 Price Data</h3>
+            <div class="form-group">
+                <label for="priceSymbols">Symbols (comma-separated):</label>
+                <input type="text" id="priceSymbols" placeholder="EURUSD,GBPUSD,BTCUSD" value="EURUSD,GBPUSD,BTCUSD">
+            </div>
+            <div class="form-group">
+                <label for="priceFormat">Format:</label>
+                <select id="priceFormat">
+                    <option value="detailed">Detailed</option>
+                    <option value="simple">Simple</option>
+                </select>
+            </div>
+            <button onclick="fetchPrices()">Get Prices</button>
+            <div id="priceResult" class="result" style="display: none;"></div>
+        </div>
+
+        <!-- Candle Data -->
+        <div class="section">
+            <h3>📊 Historical Candles</h3>
+            <div class="form-group">
+                <label for="candleSymbol">Symbol:</label>
+                <input type="text" id="candleSymbol" placeholder="EURUSD" value="EURUSD">
+            </div>
+            <div class="form-group">
+                <label for="candleInterval">Interval:</label>
+                <select id="candleInterval">
+                    <option value="1">1 minute</option>
+                    <option value="5" selected>5 minutes</option>
+                    <option value="15">15 minutes</option>
+                    <option value="30">30 minutes</option>
+                    <option value="60">1 hour</option>
+                    <option value="240">4 hours</option>
+                    <option value="D">Daily</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label for="candleLimit">Number of candles:</label>
+                <input type="number" id="candleLimit" value="50" min="1" max="1000">
+            </div>
+            <button onclick="fetchCandles()">Get Candles</button>
+            <div id="candleResult" class="result" style="display: none;"></div>
+        </div>
+
+        <!-- Market Overview -->
+        <div class="section">
+            <h3>🌍 Market Overview</h3>
+            <div class="form-group">
+                <label for="overviewSymbols">Symbols (optional, defaults to major pairs):</label>
+                <input type="text" id="overviewSymbols" placeholder="EURUSD,GBPUSD,BTCUSD,XAUUSD">
+            </div>
+            <div class="form-group">
+                <label>
+                    <input type="checkbox" id="includeCandles"> Include candle data
+                </label>
+            </div>
+            <button onclick="fetchMarketOverview()">Get Market Overview</button>
+            <div id="overviewResult" class="result" style="display: none;"></div>
+        </div>
+
+        <!-- API Status -->
+        <div class="section">
+            <h3>📈 API Status</h3>
+            <button onclick="fetchStatus()">Check API Status</button>
+            <div id="statusResult" class="result" style="display: none;"></div>
+        </div>
+
+        <!-- Code Examples -->
+        <div class="section">
+            <h3>💻 Integration Examples</h3>
+            <div class="code-example">
+                <h4>JavaScript/Node.js:</h4>
+                <code>
+// Simple price fetch
+const response = await fetch('https://your-domain.com/api/proxy/prices?symbols=EURUSD,GBPUSD&format=simple');
+const data = await response.json();
+console.log(data.prices);
+
+// With API key authentication
+const response = await fetch('https://your-domain.com/api/proxy/v1/prices?symbols=EURUSD', {
+    headers: {
+        'X-API-Key': 'your-api-key-here'
+    }
+});
+const data = await response.json();
+                </code>
+            </div>
+            <div class="code-example">
+                <h4>Python:</h4>
+                <code>
+import requests
+
+# Get prices
+response = requests.get('https://your-domain.com/api/proxy/prices', params={
+    'symbols': 'EURUSD,GBPUSD,BTCUSD',
+    'format': 'simple'
+})
+prices = response.json()['prices']
+print(f"EURUSD: {prices['EURUSD']}")
+                </code>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let currentApiKey = '';
+
+        // Generate API Key
+        async function generateApiKey() {
+            const projectName = document.getElementById('projectName').value;
+            const rateLimit = document.getElementById('rateLimit').value;
+            
+            if (!projectName) {
+                showError('apiKeyResult', 'Project name is required');
+                return;
+            }
+
+            showLoading('apiKeyResult');
+            
+            try {
+                const response = await fetch('/api/proxy/generate-key', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        projectName,
+                        rateLimitPerMinute: parseInt(rateLimit)
+                    })
+                });
+
+                const data = await response.json();
+                
+                if (response.ok) {
+                    currentApiKey = data.apiKey;
+                    showSuccess('apiKeyResult', `
+                        <strong>API Key Generated Successfully!</strong><br>
+                        <strong>Key:</strong> ${data.apiKey}<br>
+                        <strong>Project:</strong> ${data.project}<br>
+                        <strong>Rate Limit:</strong> ${data.rateLimit} requests/minute<br><br>
+                        <strong>Usage Example:</strong><br>
+                        <code>curl -H "X-API-Key: ${data.apiKey}" https://your-domain.com/api/proxy/v1/prices?symbols=EURUSD</code>
+                    `);
+                } else {
+                    showError('apiKeyResult', data.error || 'Failed to generate API key');
+                }
+            } catch (error) {
+                showError('apiKeyResult', 'Network error: ' + error.message);
+            }
+        }
+
+        // Fetch Prices
+        async function fetchPrices() {
+            const symbols = document.getElementById('priceSymbols').value;
+            const format = document.getElementById('priceFormat').value;
+            
+            if (!symbols) {
+                showError('priceResult', 'Symbols are required');
+                return;
+            }
+
+            showLoading('priceResult');
+            
+            try {
+                const url = `/api/proxy/prices?symbols=${encodeURIComponent(symbols)}&format=${format}`;
+                const response = await fetch(url);
+                const data = await response.json();
+                
+                if (response.ok) {
+                    showSuccess('priceResult', JSON.stringify(data, null, 2));
+                } else {
+                    showError('priceResult', data.error || 'Failed to fetch prices');
+                }
+            } catch (error) {
+                showError('priceResult', 'Network error: ' + error.message);
+            }
+        }
+
+        // Fetch Candles
+        async function fetchCandles() {
+            const symbol = document.getElementById('candleSymbol').value;
+            const interval = document.getElementById('candleInterval').value;
+            const limit = document.getElementById('candleLimit').value;
+            
+            if (!symbol) {
+                showError('candleResult', 'Symbol is required');
+                return;
+            }
+
+            showLoading('candleResult');
+            
+            try {
+                const url = `/api/proxy/candles?symbol=${encodeURIComponent(symbol)}&interval=${interval}&limit=${limit}`;
+                const response = await fetch(url);
+                const data = await response.json();
+                
+                if (response.ok) {
+                    showSuccess('candleResult', JSON.stringify(data, null, 2));
+                } else {
+                    showError('candleResult', data.error || 'Failed to fetch candles');
+                }
+            } catch (error) {
+                showError('candleResult', 'Network error: ' + error.message);
+            }
+        }
+
+        // Fetch Market Overview
+        async function fetchMarketOverview() {
+            const symbols = document.getElementById('overviewSymbols').value;
+            const includeCandles = document.getElementById('includeCandles').checked;
+            
+            showLoading('overviewResult');
+            
+            try {
+                let url = '/api/proxy/market-overview';
+                const params = new URLSearchParams();
+                
+                if (symbols) {
+                    params.append('symbols', symbols);
+                }
+                if (includeCandles) {
+                    params.append('include_candles', 'true');
+                }
+                
+                if (params.toString()) {
+                    url += '?' + params.toString();
+                }
+                
+                const response = await fetch(url);
+                const data = await response.json();
+                
+                if (response.ok) {
+                    showSuccess('overviewResult', JSON.stringify(data, null, 2));
+                } else {
+                    showError('overviewResult', data.error || 'Failed to fetch market overview');
+                }
+            } catch (error) {
+                showError('overviewResult', 'Network error: ' + error.message);
+            }
+        }
+
+        // Fetch Status
+        async function fetchStatus() {
+            showLoading('statusResult');
+            
+            try {
+                const response = await fetch('/api/proxy/status');
+                const data = await response.json();
+                
+                if (response.ok) {
+                    showSuccess('statusResult', JSON.stringify(data, null, 2));
+                } else {
+                    showError('statusResult', data.error || 'Failed to fetch status');
+                }
+            } catch (error) {
+                showError('statusResult', 'Network error: ' + error.message);
+            }
+        }
+
+        // Helper functions
+        function showLoading(elementId) {
+            const element = document.getElementById(elementId);
+            element.style.display = 'block';
+            element.innerHTML = '<div class="loading">Loading...</div>';
+        }
+
+        function showSuccess(elementId, content) {
+            const element = document.getElementById(elementId);
+            element.style.display = 'block';
+            element.innerHTML = `<pre>${content}</pre>`;
+        }
+
+        function showError(elementId, message) {
+            const element = document.getElementById(elementId);
+            element.style.display = 'block';
+            element.innerHTML = `<div class="error">${message}</div>`;
+        }
+    </script>
+</body>
+</html>

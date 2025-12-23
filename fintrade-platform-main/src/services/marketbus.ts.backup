@@ -1,0 +1,126 @@
+// src/services/marketBus.ts
+import {
+  type Candle,
+  type IntervalKey,
+} from "./api";
+import { allSymbols } from "../config/symbols";
+
+type Tick = { symbol: string; price: number; t?: string | number };
+
+// ---- Internal state (singleton) ----
+let started = false;
+let offSSE: null | (() => void) = null;
+
+// latest prices map shared by everyone (chart + list)
+
+let prices: Record<string, number> = {};
+
+// subscribers
+const priceSubs = new Set<(p: Record<string, number>) => void>();
+const tickSubsBySymbol = new Map<string, Set<(t: Tick) => void>>();
+
+// normalize provider timestamp to epoch seconds (UTC)
+function normSec(t?: string | number) {
+  if (t == null) return Math.floor(Date.now() / 1000);
+  let n = typeof t === "string" ? Number(t) : t;
+  if (n > 1e15) n = Math.floor(n / 1e9); // ns -> s
+  if (n > 1e11) n = Math.floor(n / 1000); // ms -> s
+  return Math.floor(n);
+}
+
+// fan out to subscribers
+function emitPrices() {
+  for (const cb of priceSubs) cb({ ...prices });
+}
+function emitTick(t: Tick) {
+  const set = tickSubsBySymbol.get(t.symbol);
+  if (!set) return;
+  for (const cb of set) cb(t);
+}
+
+// public: ensure the bus is started exactly once
+export async function ensureMarketBusStarted(
+  primarySymbol: string,
+  interval: IntervalKey = "5",
+  limit = 600
+) {
+  if (started) return;
+  started = true;
+
+  // 1) Initial load via unified JSON to seed the list map
+  try {
+    // const { prices: map } = await fetchAll(
+      primarySymbol,
+      allSymbols,
+      interval,
+      limit
+    );
+    prices = map || {};
+    emitPrices();
+  } catch {
+    // ignore; SSE bootstrap will also send a map
+  }
+
+  // 2) One unified SSE stream for the whole app
+  // offSSE = connectAllStream(primarySymbol, allSymbols, interval, limit, {
+    // In marketBus.ts, modify the onBootstrap handler:
+    onBootstrap: (boot) => {
+      if (boot?.prices && boot?.candles?.length > 0) {
+        // FORCE: Use chart price for the main symbol
+        const lastCandle = boot.candles[boot.candles.length - 1];
+        prices = {
+          ...boot.prices,
+          [primarySymbol]: lastCandle.close, // Override with chart price
+        };
+        console.log(
+          "🔍 FORCED CONSISTENCY - Chart price used:",
+          lastCandle.close
+        );
+        emitPrices();
+      } else if (boot?.prices) {
+        prices = boot.prices;
+        emitPrices();
+      }
+    },
+    onPrice: ({ symbol, price, t }) => {
+      if (typeof price === "number" && symbol) {
+        prices[symbol] = price;
+        emitPrices();
+        emitTick({ symbol, price, t: normSec(t) });
+      }
+    },
+    onError: () => {
+      // let EventSource auto-reconnect
+    },
+  });
+}
+
+// public: subscribe to the shared prices map
+export function subscribePrices(cb: (p: Record<string, number>) => void) {
+  priceSubs.add(cb);
+  console.log(priceSubs);
+  // immediate push (current snapshot)
+  cb({ ...prices });
+  return () => priceSubs.delete(cb);
+}
+
+// public: subscribe to ticks for a single symbol (used by the chart)
+export function subscribeSymbolTicks(
+  symbol: string,
+  cb: (t: { symbol: string; price: number; t: number }) => void
+) {
+  let set = tickSubsBySymbol.get(symbol);
+  if (!set) {
+    set = new Set();
+    tickSubsBySymbol.set(symbol, set);
+  }
+  const wrap = (t: Tick) =>
+    cb({ symbol: t.symbol, price: t.price, t: normSec(t.t) });
+  set.add(wrap as any);
+  return () => {
+    const s = tickSubsBySymbol.get(symbol);
+    if (!s) return;
+    s.delete(wrap as any);
+    if (s.size === 0) tickSubsBySymbol.delete(symbol);
+  };
+}

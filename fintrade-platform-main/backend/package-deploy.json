@@ -1,0 +1,35 @@
+{
+  "name": "fintrade-api-proxy",
+  "version": "1.0.0",
+  "description": "FinTrade API Proxy Service - Centralized market data proxy for unlimited projects",
+  "main": "index.ts",
+  "scripts": {
+    "dev": "bun run --hot index.ts",
+    "start": "bun run index.ts",
+    "build": "bun build index.ts --outdir dist",
+    "deploy:vercel": "vercel --prod",
+    "deploy:railway": "railway deploy",
+    "deploy:render": "echo 'Connect to Render dashboard and deploy from GitHub'"
+  },
+  "keywords": [
+    "api-proxy",
+    "market-data",
+    "trading",
+    "fintech",
+    "rate-limiting",
+    "caching"
+  ],
+  "author": "FinTrade Platform",
+  "license": "MIT",
+  "engines": {
+    "bun": ">=1.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/yourusername/fintrade-api-proxy"
+  },
+  "homepage": "https://your-service-url.vercel.app",
+  "bugs": {
+    "url": "https://github.com/yourusername/fintrade-api-proxy/issues"
+  }
+}
